@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>404 — Nothing found</title>
+<meta name="description" content="You searched for something that doesn't exist.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#091717;          /* deep teal-black */
+    --ink-2:#0f2323;
+    --paper:#FBFAF4;        /* warm paper white */
+    --teal:#20B8CD;         /* true turquoise */
+    --peacock:#20808D;      /* muted peacock */
+    --mute:rgba(251,250,244,.56);
+    --line:rgba(251,250,244,.14);
+    --serif:"Instrument Serif", "Times New Roman", serif;
+    --sans:"Inter Tight", system-ui, sans-serif;
+    --mono:"IBM Plex Mono", ui-monospace, monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--ink);color:var(--paper);overflow:hidden;font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  @media (hover:hover) and (pointer:fine){ body{cursor:none} .ui-i, .ui-i *{cursor:auto} .ui-i a, .ui-i button{cursor:pointer} }
+  canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+  /* soft vignette + paper grain */
+  .vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 38%, transparent 40%, rgba(2,8,8,.75) 100%)}
+  .grain{position:fixed;inset:-50%;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    animation:grain 1.2s steps(6) infinite}
+  @keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+
+  .ui{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;padding:clamp(16px,2.6vw,34px)}
+  .ui-i{pointer-events:auto}
+
+  /* top bar */
+  .top{display:flex;justify-content:space-between;align-items:flex-start;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+  .mark{display:flex;align-items:center;gap:10px;color:var(--paper);text-decoration:none;font-family:var(--sans);font-size:15px;letter-spacing:-.01em;text-transform:none;font-weight:500}
+  .mark i{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--teal);position:relative;display:block}
+  .mark i::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--teal);animation:blink 1.6s steps(2) infinite}
+  @keyframes blink{50%{opacity:.1}}
+  .stat{text-align:right;line-height:1.7}
+  .stat b{color:var(--teal);font-weight:500}
+
+  /* copy block */
+  .copy{position:absolute;left:50%;top:max(61%,calc(50% + 150px));transform:translateX(-50%);width:min(760px,calc(100vw - 40px));text-align:center;transition:opacity .6s,transform .6s}
+  .copy.hide{opacity:0;transform:translate(-50%,12px);pointer-events:none}
+  h1{font-family:var(--serif);font-weight:400;font-size:clamp(30px,4.6vw,62px);line-height:1.02;letter-spacing:-.015em}
+  h1 em{color:var(--teal)}
+  .q{display:inline-flex;align-items:center;gap:8px;margin-top:18px;font-family:var(--mono);font-size:12px;color:var(--mute);padding:6px 12px;border:1px solid var(--line);border-radius:99px;max-width:100%;background:rgba(9,23,23,.5);backdrop-filter:blur(6px)}
+  .q s{color:var(--paper);text-decoration-color:var(--teal);text-decoration-thickness:1.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:42ch}
+  .sub{margin-top:14px;color:var(--mute);font-size:15px;line-height:1.5}
+
+  /* answer card (search result) */
+  .answer{position:absolute;left:50%;top:max(58%,calc(50% + 130px));transform:translate(-50%,14px);width:min(640px,calc(100vw - 32px));opacity:0;pointer-events:none;transition:opacity .5s,transform .5s;
+    background:linear-gradient(180deg,rgba(15,35,35,.78),rgba(9,23,23,.82));border:1px solid var(--line);border-radius:20px;padding:20px 22px 18px;backdrop-filter:blur(14px);box-shadow:0 30px 80px -30px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.05)}
+  .answer.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+  .steps{list-style:none;display:grid;gap:9px;font-family:var(--mono);font-size:12px;color:var(--mute)}
+  .steps li{display:flex;gap:10px;align-items:center;opacity:0;transform:translateY(6px);transition:.4s}
+  .steps li.in{opacity:1;transform:none}
+  .steps li .dot{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--teal);border-top-color:transparent;animation:spin .7s linear infinite;flex:none}
+  .steps li.done .dot{animation:none;border-color:var(--teal);background:var(--teal);box-shadow:0 0 10px var(--teal)}
+  .steps li .r{margin-left:auto;color:var(--teal)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .resp{margin-top:16px;padding-top:16px;border-top:1px solid var(--line);font-family:var(--serif);font-size:clamp(22px,2.6vw,30px);line-height:1.18;display:none}
+  .resp.show{display:block}
+  .resp span{opacity:0;display:inline-block;margin-right:.26em;animation:w .5s forwards}
+  @keyframes w{from{opacity:0;transform:translateY(5px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+  .src{display:none;margin-top:14px;font-family:var(--mono);font-size:11px;color:var(--mute);gap:8px;align-items:center;flex-wrap:wrap}
+  .src.show{display:flex}
+  .src .c{padding:4px 9px;border:1px dashed var(--line);border-radius:99px}
+  .acts{display:none;margin-top:16px;gap:10px;flex-wrap:wrap}
+  .acts.show{display:flex}
+  .btn{font:500 13px var(--sans);color:var(--ink);background:var(--paper);padding:9px 15px;border-radius:99px;text-decoration:none;border:0;transition:transform .2s,background .2s}
+  .btn:hover{transform:translateY(-1px);background:#fff}
+  .btn.g{background:transparent;color:var(--paper);border:1px solid var(--line)}
+  .btn.g:hover{background:rgba(255,255,255,.06)}
+
+  /* search dock */
+  .dock{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:12px}
+  form.search{width:min(620px,100%);display:flex;align-items:center;gap:8px;padding:7px 7px 7px 20px;border-radius:99px;background:rgba(15,35,35,.72);border:1px solid var(--line);backdrop-filter:blur(14px);transition:border-color .25s,box-shadow .25s;box-shadow:0 20px 60px -25px rgba(0,0,0,.9)}
+  form.search:focus-within{border-color:var(--teal);box-shadow:0 0 0 4px rgba(32,184,205,.14),0 20px 60px -25px rgba(0,0,0,.9)}
+  form.search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--paper);font:400 16px var(--sans);padding:10px 0}
+  form.search input::placeholder{color:rgba(251,250,244,.38)}
+  form.search button{width:40px;height:40px;border-radius:50%;border:0;background:var(--teal);color:var(--ink);display:grid;place-items:center;flex:none;transition:transform .25s}
+  form.search button:hover{transform:scale(1.08) rotate(-8deg)}
+  form.search svg{width:18px;height:18px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .chips button{font:400 12px var(--sans);color:var(--mute);background:transparent;border:1px solid var(--line);border-radius:99px;padding:6px 12px;transition:.2s}
+  .chips button:hover{color:var(--paper);border-color:var(--teal);background:rgba(32,184,205,.08)}
+  .foot{display:flex;justify-content:space-between;width:100%;margin-top:6px;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:rgba(251,250,244,.38)}
+  .foot span b{color:var(--paper);font-weight:500}
+
+  /* custom cursor */
+  .cur{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:1.5px solid var(--paper);pointer-events:none;mix-blend-mode:difference;z-index:9;transition:width .25s,height .25s,margin .25s,opacity .25s,background .25s;will-change:transform}
+  .cur::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:var(--paper)}
+  .cur.down{width:14px;height:14px;margin:-7px 0 0 -7px;background:var(--paper)}
+  .cur.off{opacity:0}
+  @media (hover:none){.cur{display:none}}
+
+  /* fallback */
+  .nogl-msg{display:none;position:fixed;inset:0;place-items:center;font-family:var(--serif);font-size:30vw;color:var(--teal)}
+  body.nogl .nogl-msg{display:grid}
+  @media (max-width:640px){ .stat{display:none} .foot{display:none} .sub{font-size:14px} }
+  @media (prefers-reduced-motion:reduce){ .grain{animation:none} }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div class="vig"></div>
+<div class="grain"></div>
+<div class="nogl-msg">404</div>
+
+<div class="ui">
+  <div class="top">
+    <a class="mark ui-i" href="/"><i></i>nothing</a>
+    <div class="stat">Error 404 · Not found<br>Sources: <b id="srcCount">0</b> · Searches: <b id="searchCount">0</b></div>
+  </div>
+
+  <div class="copy" id="copy">
+    <h1>You searched for something<br>that <em>doesn’t exist.</em></h1>
+    <div class="q"><span>Looked for</span><s id="path">/this-page</s></div>
+    <p class="sub">No pages. No sources. No citations. Poke the void — or ask it something.</p>
+  </div>
+
+  <div class="answer ui-i" id="answer" aria-live="polite">
+    <ul class="steps" id="steps"></ul>
+    <p class="resp" id="resp"></p>
+    <div class="src" id="src"><span>Sources</span><span class="c">[1] — not found</span><span class="c">[2] — not found</span><span class="c">[3] — never existed</span></div>
+    <div class="acts" id="acts">
+      <a class="btn" href="/">Take me somewhere real</a>
+      <button class="btn g" id="again" type="button">Search for something else</button>
+    </div>
+  </div>
+
+  <div class="dock">
+    <div class="chips ui-i" id="chips"></div>
+    <form class="search ui-i" id="form" autocomplete="off">
+      <input id="input" type="text" maxlength="60" placeholder="Ask anything… (it won’t help)" aria-label="Search">
+      <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </form>
+    <div class="foot"><span><b>move</b> repel · <b>click</b> ripple · <b>hold</b> pull</span><span>the middle zero is awake</span></div>
+  </div>
+</div>
+<div class="cur" id="cur"></div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const $ = s => document.querySelector(s);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mobile = innerWidth < 700;
+const canvas = $('#gl');
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+} catch (e) { document.body.classList.add('nogl'); throw e; }
+renderer.setClearColor(0x091717, 1);
+const DPR = Math.min(devicePixelRatio || 1, 2);
+renderer.setPixelRatio(DPR);
+
+const scene = new THREE.Scene();
+const CAM_Z = 9, FOV = 40;
+const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
+camera.position.z = CAM_Z;
+const TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+
+/* ------------------------------------------------------------------ shared GLSL */
+const NOISE = /* glsl */`
+float hash(vec3 p){ p=fract(p*0.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float noise(vec3 x){
+  vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
+  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+}
+float fbm(vec3 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=p*2.03+vec3(1.7,9.2,3.1); a*=.5; } return s; }
+`;
+
+/* ------------------------------------------------------------------ uniforms */
+const U = {
+  uTime:{value:0}, uState:{value:1}, uPx:{value:DPR},
+  uTextScale:{value:2.5}, uOrbR:{value:1.2}, uQueryScale:{value:6},
+  uCenter:{value:new THREE.Vector3(0,0.8,0)}, uRot:{value:new THREE.Matrix3()},
+  uMouse:{value:new THREE.Vector3(99,99,0)}, uRadius:{value:1.4}, uDown:{value:0},
+  uPulse:{value:[0,1,2,3].map(()=>new THREE.Vector3(0,0,-100))},
+  uEnergy:{value:0.15}, uMotion:{value:reduce?0.3:1},
+  uPupil:{value:new THREE.Vector2()}, uMouseDir:{value:new THREE.Vector3(0,0,1)}
+};
+
+/* ------------------------------------------------------------------ text sampling → particle targets */
+async function fontReady(){
+  try {
+    await Promise.race([
+      Promise.all([document.fonts.load('400 200px "Instrument Serif"'), document.fonts.load('italic 400 200px "Instrument Serif"')]),
+      new Promise(r => setTimeout(r, 2500))
+    ]);
+  } catch(e){}
+}
+
+function sampleText(str, { size = 420, stroke = 9, pad = 60 } = {}) {
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const font = `400 ${size}px "Instrument Serif", Georgia, serif`;
+  ctx.font = font;
+  const w = Math.ceil(ctx.measureText(str).width) + pad * 2;
+  c.width = Math.min(w, 3200); c.height = size * 1.5 | 0;
+  ctx.font = font; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+  ctx.fillStyle = ctx.strokeStyle = '#fff'; ctx.lineWidth = stroke; ctx.lineJoin = 'round';
+  ctx.fillText(str, c.width / 2, c.height / 2); ctx.strokeText(str, c.width / 2, c.height / 2);
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  const xs = [], ys = [];
+  let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+  for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) {
+    if (d[(y * c.width + x) * 4 + 3] > 120) {
+      xs.push(x); ys.push(y);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  return { xs, ys, x0, x1, y0, y1 };
+}
+
+function randomSphere(out, i, shell) {
+  const u = Math.random() * 2 - 1, t = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+  const r = shell ? 0.97 + Math.random() * 0.08 : 0.55 + Math.random() * 0.4;
+  out[i] = s * Math.cos(t) * r; out[i + 1] = u * r; out[i + 2] = s * Math.sin(t) * r;
+}
+
+/* ------------------------------------------------------------------ particles */
+const N = mobile ? 9000 : 22000;
+const geo = new THREE.BufferGeometry();
+const aText = new Float32Array(N * 3), aOrb = new Float32Array(N * 3), aQuery = new Float32Array(N * 3), aRand = new Float32Array(N * 4);
+for (let i = 0; i < N; i++) {
+  randomSphere(aOrb, i * 3, Math.random() < 0.72);
+  aRand[i * 4] = Math.random(); aRand[i * 4 + 1] = Math.random(); aRand[i * 4 + 2] = Math.random(); aRand[i * 4 + 3] = Math.random();
+  aText[i * 3] = (Math.random() - .5) * 3; aText[i * 3 + 1] = (Math.random() - .5) * 2; // placeholder until font ready
+  aQuery[i * 3] = (Math.random() - .5); aQuery[i * 3 + 1] = (Math.random() - .5) * .3;
+}
+geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+geo.setAttribute('aText', new THREE.BufferAttribute(aText, 3));
+geo.setAttribute('aOrb', new THREE.BufferAttribute(aOrb, 3));
+geo.setAttribute('aQuery', new THREE.BufferAttribute(aQuery, 3));
+geo.setAttribute('aRand', new THREE.BufferAttribute(aRand, 4));
+
+const pMat = new THREE.ShaderMaterial({
+  uniforms: U, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: /* glsl */`
+    ${NOISE}
+    attribute vec3 aText; attribute vec3 aOrb; attribute vec3 aQuery; attribute vec4 aRand;
+    uniform float uTime,uState,uPx,uTextScale,uOrbR,uQueryScale,uDown,uEnergy,uMotion,uRadius;
+    uniform vec3 uCenter,uMouse; uniform mat3 uRot; uniform vec3 uPulse[4];
+    varying vec3 vCol; varying float vA;
+    void main(){
+      vec3 pT = aText*uTextScale;
+      vec3 pO = uRot*(aOrb*uOrbR*1.34);
+      vec3 pQ = aQuery*uQueryScale;
+      float s = clamp(uState + (aRand.x-.5)*.3, 0., 2.);
+      float i = floor(min(s,1.9999));
+      float t = smoothstep(.15,.85,s-i);
+      vec3 a = i<.5 ? pT : pO;
+      vec3 b = i<.5 ? pO : pQ;
+      vec3 p = mix(a,b,t);
+      float sw = sin(t*3.14159);
+      p += vec3(sin(aRand.y*6.283+uTime*2.2),cos(aRand.z*6.283+uTime*1.9),sin(aRand.w*6.283+uTime*1.6))*sw*.9;
+      p += (vec3(noise(p*1.4+uTime*.28),noise(p*1.4+7.+uTime*.28),noise(p*1.4+13.+uTime*.28))-.5)*(.07+uEnergy*.35)*uMotion;
+      p += uCenter;
+
+      float bright = 0.;
+      /* pointer: repel; held: pull + swirl */
+      vec2 d = p.xy-uMouse.xy; float dist = length(d)+1e-4; vec2 dir = d/dist; vec2 tg = vec2(-dir.y,dir.x);
+      float f = smoothstep(uRadius,0.,dist);
+      vec2 rep = dir*f*f*1.15;
+      vec2 pul = -dir*f*.55*min(dist,1.) + tg*f*.9;
+      p.xy += mix(rep,pul,uDown);
+      p.z += f*(aRand.w-.5)*1.6;
+      bright += f*.7;
+
+      /* ripples */
+      for(int k=0;k<4;k++){
+        vec3 pu = uPulse[k]; float age = uTime-pu.z;
+        if(age>0.&&age<3.){
+          float ring = age*4.2; float dd = length(p.xy-pu.xy);
+          float w = exp(-pow((dd-ring)*1.5,2.))*exp(-age*1.1);
+          p.xy += normalize(p.xy-pu.xy+1e-4)*w*.8; p.z += w*1.1; bright += w*1.4;
+        }
+      }
+      vec4 mv = modelViewMatrix*vec4(p,1.);
+      gl_Position = projectionMatrix*mv;
+      float sz = 1.5 + aRand.z*2.0 + f*2.5 + bright*1.2;
+      gl_PointSize = sz*uPx*(9./-mv.z);
+      vec3 teal=vec3(.125,.722,.804), paper=vec3(.984,.98,.957);
+      vCol = mix(teal,paper,pow(aRand.y,2.6))*(.62+bright*.9+uEnergy*.2);
+      vA = .55 + aRand.x*.45;
+    }`,
+  fragmentShader: /* glsl */`
+    varying vec3 vCol; varying float vA;
+    void main(){
+      float d = length(gl_PointCoord-.5);
+      float a = smoothstep(.5,.0,d); a*=a;
+      gl_FragColor = vec4(vCol, a*vA);
+    }`
+});
+const points = new THREE.Points(geo, pMat);
+points.frustumCulled = false; points.renderOrder = 3;
+scene.add(points);
+
+/* ------------------------------------------------------------------ the void (the middle "0") */
+const orbMat = new THREE.ShaderMaterial({
+  uniforms: U,
+  vertexShader: /* glsl */`
+    ${NOISE}
+    uniform float uTime,uEnergy,uMotion; uniform vec3 uMouseDir; uniform mat3 uRot;
+    varying vec3 vN; varying vec3 vView; varying vec3 vObj;
+    void main(){
+      vec3 n = normalize(position);
+      vec3 q = uRot*n;
+      float bump = pow(max(dot(n,uMouseDir),0.),7.)*.10;
+      float disp = (noise(q*2.4+uTime*.5)-.5)*(.05+uEnergy*.16)*uMotion + bump;
+      vec3 p = position + n*disp;
+      vObj = uRot*n;
+      vN = normalize(normalMatrix*n);
+      vec4 mv = modelViewMatrix*vec4(p,1.);
+      vView = -mv.xyz;
+      gl_Position = projectionMatrix*mv;
+    }`,
+  fragmentShader: /* glsl */`
+    ${NOISE}
+    uniform float uTime,uEnergy; uniform vec2 uPupil;
+    varying vec3 vN; varying vec3 vView; varying vec3 vObj;
+    void main(){
+      vec3 n = normalize(vN); vec3 v = normalize(vView);
+      float fres = pow(1.-max(dot(n,v),0.),2.4);
+      vec3 q = normalize(vObj);
+      float f1 = fbm(q*2.2+vec3(0.,0.,uTime*.16));
+      float f2 = fbm(q*4.4+f1*2.4+vec3(uTime*.08,0.,0.));
+      vec3 teal=vec3(.125,.722,.804), deep=vec3(.012,.055,.06), paper=vec3(.984,.98,.957);
+      vec3 col = deep + teal*pow(f2,3.2)*(.28+uEnergy*1.1);
+      col += teal*fres*(.85+uEnergy*.9) + paper*pow(fres,6.)*(.7+uEnergy*.5);
+      /* the eye: an answer cursor that follows you */
+      vec3 pd = normalize(vec3(uPupil*.62,1.));
+      float dp = dot(n,pd);
+      float core = smoothstep(.9935,.9985,dp);
+      float ring = smoothstep(.972,.975,dp)*(1.-smoothstep(.977,.980,dp));
+      float halo = pow(max(dp,0.),70.)*.55;
+      col += paper*core*1.1 + teal*ring*.9 + teal*halo;
+      gl_FragColor = vec4(col,1.);
+    }`
+});
+const orb = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), orbMat);
+orb.position.z = -0.3; orb.renderOrder = 1;
+scene.add(orb);
+
+/* halo behind the void */
+const glow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: U, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `varying vec2 vUv; uniform float uEnergy,uTime;
+    void main(){ float r=length(vUv-.5)*2.; float g=pow(max(1.-r,0.),2.6);
+      vec3 teal=vec3(.125,.722,.804); gl_FragColor=vec4(teal*g*(.22+uEnergy*.5),1.); }`
+}));
+glow.position.z = -0.8; glow.renderOrder = 0;
+scene.add(glow);
+
+/* ------------------------------------------------------------------ star dust */
+const SN = 650, sPos = new Float32Array(SN * 3), sR = new Float32Array(SN);
+for (let i = 0; i < SN; i++) { sPos[i*3] = (Math.random()-.5)*26; sPos[i*3+1] = (Math.random()-.5)*16; sPos[i*3+2] = -Math.random()*9 - 1.5; sR[i] = Math.random(); }
+const sGeo = new THREE.BufferGeometry();
+sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+sGeo.setAttribute('aR', new THREE.BufferAttribute(sR, 1));
+const sMat = new THREE.ShaderMaterial({
+  uniforms: { ...U, uPar: { value: new THREE.Vector2() } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `attribute float aR; uniform float uTime,uPx; uniform vec2 uPar; varying float vT;
+    void main(){ vec3 p=position; p.xy += uPar*(p.z*.06); vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;
+      vT=.35+.65*sin(uTime*(.6+aR*1.8)+aR*40.)*.5+.325; gl_PointSize=(1.+aR*1.6)*uPx*(9./-mv.z)*1.2; }`,
+  fragmentShader: `varying float vT; void main(){ float d=length(gl_PointCoord-.5); float a=smoothstep(.5,0.,d); gl_FragColor=vec4(vec3(.55,.9,.95),a*a*vT*.55); }`
+});
+const stars = new THREE.Points(sGeo, sMat); stars.frustumCulled = false; stars.renderOrder = -1;
+scene.add(stars);
+
+/* ------------------------------------------------------------------ layout */
+let VW = 10, VH = 6, H = 2.6, glyph = null, qRatio = .2;
+function layout() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  VH = 2 * CAM_Z * TAN; VW = VH * camera.aspect;
+  const totalW = glyph ? glyph.total : 2.6;
+  H = Math.min(VW * 0.86 / totalW, VH * 0.42);
+  const cy = Math.max(VH * 0.115, VH * 0.5 - H * 0.5 - VH * 0.2 + 0) * 1;
+  U.uCenter.value.set(0, Math.min(cy, VH * 0.2), 0);
+  U.uTextScale.value = H;
+  U.uOrbR.value = H * 0.48;
+  U.uRadius.value = Math.max(0.9, H * 0.5);
+  U.uQueryScale.value = Math.min(VW * 0.9, VH * 0.34 / Math.max(qRatio, 0.05));
+  orb.position.set(0, U.uCenter.value.y, -0.3);
+  glow.position.set(0, U.uCenter.value.y, -0.8);
+  glow.scale.setScalar(H * 1.7);
+}
+
+function buildGlyph() {
+  const s = sampleText('4', { size: 440, stroke: 10 });
+  const hh = s.y1 - s.y0, cx = (s.x0 + s.x1) / 2, cyy = (s.y0 + s.y1) / 2;
+  const w4 = (s.x1 - s.x0) / hh, gap = 1.1;
+  glyph = { s, hh, cx, cyy, w4, gap, total: 2 * w4 + gap };
+  const off = w4 / 2 + gap / 2;
+  for (let i = 0; i < N; i++) {
+    const k = (Math.random() * s.xs.length) | 0;
+    const side = (i & 1) ? 1 : -1;
+    aText[i*3]   = (s.xs[k] - cx) / hh + side * off + (Math.random()-.5)*.004;
+    aText[i*3+1] = -(s.ys[k] - cyy) / hh;
+    aText[i*3+2] = (Math.random() - .5) * .05;
+  }
+  geo.attributes.aText.needsUpdate = true;
+}
+
+function buildQuery(str) {
+  const s = sampleText(str, { size: 260, stroke: 5, pad: 40 });
+  const w = s.x1 - s.x0, cx = (s.x0 + s.x1) / 2, cyy = (s.y0 + s.y1) / 2;
+  qRatio = (s.y1 - s.y0) / w;
+  for (let i = 0; i < N; i++) {
+    const k = (Math.random() * s.xs.length) | 0;
+    aQuery[i*3] = (s.xs[k] - cx) / w; aQuery[i*3+1] = -(s.ys[k] - cyy) / w; aQuery[i*3+2] = (Math.random()-.5)*.03;
+  }
+  geo.attributes.aQuery.needsUpdate = true;
+  layout();
+}
+
+/* ------------------------------------------------------------------ input */
+const mouseT = new THREE.Vector2(99, 99), mouseS = new THREE.Vector2(99, 99), ndc = new THREE.Vector2();
+let havePointer = false, lastInteract = 0, down = false;
+const rotVel = new THREE.Vector2(), rot = new THREE.Euler(0.3, 0, 0);
+const cur = $('#cur'); let curX = -100, curY = -100, tx = -100, ty = -100;
+let pulseIdx = 0;
+
+function pulse(x, y) {
+  U.uPulse.value[pulseIdx % 4].set(x, y, U.uTime.value); pulseIdx++;
+  energyKick = Math.min(1.4, energyKick + 0.55);
+}
+function toWorld(cx, cy) {
+  ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  return [ndc.x * VW / 2, ndc.y * VH / 2];
+}
+addEventListener('pointermove', e => {
+  const [x, y] = toWorld(e.clientX, e.clientY);
+  if (havePointer) { rotVel.x += (e.movementX || 0) * 0.0009; rotVel.y += (e.movementY || 0) * 0.0009; }
+  else { mouseS.set(x, y); }
+  mouseT.set(x, y); havePointer = true; lastInteract = performance.now();
+  tx = e.clientX; ty = e.clientY;
+  cur.classList.toggle('off', !!e.target.closest('.ui-i'));
+});
+addEventListener('pointerdown', e => {
+  if (e.target.closest('.ui-i')) return;
+  down = true; cur.classList.add('down');
+  const [x, y] = toWorld(e.clientX, e.clientY);
+  mouseT.set(x, y); if (!havePointer) mouseS.set(x, y); havePointer = true;
+  pulse(x, y); lastInteract = performance.now();
+});
+addEventListener('pointerup', () => { down = false; cur.classList.remove('down'); });
+addEventListener('pointercancel', () => { down = false; cur.classList.remove('down'); });
+document.addEventListener('pointerleave', () => { mouseT.set(99, 99); mouseS.set(99, 99); });
+addEventListener('resize', layout);
+
+/* type anywhere to search */
+const input = $('#input');
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.activeElement !== input && e.key.length === 1) input.focus();
+});
+
+/* ------------------------------------------------------------------ search theatre */
+const copy = $('#copy'), answer = $('#answer'), stepsEl = $('#steps'), resp = $('#resp'), src = $('#src'), acts = $('#acts');
+const path = decodeURIComponent(location.pathname === '/' || location.pathname.endsWith('.html') ? '/this-page' : location.pathname);
+$('#path').textContent = path.length > 40 ? path.slice(0, 39) + '…' : path;
+
+const SUGGEST = ['the meaning of life', 'my lost keys', 'a page that exists', 'what is behind the zero'];
+SUGGEST.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => { input.value = t; runSearch(t); }; $('#chips').appendChild(b); });
+
+const ANSWERS = [
+  q => `Nothing. “${q}” isn’t here — and honestly, it never was.`,
+  q => `I looked everywhere, including places that don’t exist. “${q}” wasn’t in any of them.`,
+  q => `“${q}” returned zero sources and one small existential crisis.`,
+  q => `The void blinked at “${q}” and politely declined.`,
+  q => `Good question. Unfortunately “${q}” is exactly what a 404 is made of.`
+];
+
+let stateTarget = -0.25, energyBase = 0.15, energyKick = 0, busy = false, searches = 0, timers = [];
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+function addStep(label, result, ms) {
+  const li = document.createElement('li');
+  li.innerHTML = `<span class="dot"></span><span>${label}</span><span class="r"></span>`;
+  stepsEl.appendChild(li); requestAnimationFrame(() => li.classList.add('in'));
+  later(() => { li.classList.add('done'); li.querySelector('.r').textContent = result; }, ms);
+}
+
+function runSearch(raw) {
+  if (busy) return;
+  busy = true; input.blur();
+  let q = (raw || '').trim() || path;
+  if (q.length > 26) q = q.slice(0, 25) + '…';
+  searches++; $('#searchCount').textContent = searches;
+
+  copy.classList.add('hide');
+  answer.classList.add('show');
+  stepsEl.innerHTML = ''; resp.className = 'resp'; resp.innerHTML = ''; src.classList.remove('show'); acts.classList.remove('show');
+
+  stateTarget = 1; energyBase = 0.75;
+  buildQuery(q);
+  addStep('Searching the web', '0 results', 900);
+  later(() => addStep('Reading sources', '0 pages', 800), 700);
+  later(() => addStep('Asking the void', 'it blinked', 900), 1500);
+
+  later(() => { stateTarget = 2.25; }, 1000);                       // your words, made of dust
+  later(() => { stateTarget = 1; energyBase = 1.5; energyKick = 1.2; }, 4300);  // swallowed
+  later(() => {
+    stateTarget = -0.25; energyBase = 0.15;                           // 404 reforms
+    const text = ANSWERS[(Math.random() * ANSWERS.length) | 0](q);
+    resp.className = 'resp show';
+    resp.innerHTML = text.split(' ').map((w, i) => `<span style="animation-delay:${i * 45}ms"></span>`).join('');
+    [...resp.children].forEach((s, i) => s.textContent = text.split(' ')[i]);
+    later(() => { src.classList.add('show'); acts.classList.add('show'); busy = false; }, 500 + text.split(' ').length * 45);
+  }, 5300);
+}
+$('#form').addEventListener('submit', e => { e.preventDefault(); runSearch(input.value); input.value = ''; });
+$('#again').addEventListener('click', () => {
+  answer.classList.remove('show'); copy.classList.remove('hide'); input.focus();
+});
+
+/* ------------------------------------------------------------------ loop */
+const clock = new THREE.Clock();
+let first = true;
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05), t = U.uTime.value += dt;
+  const k = 1 - Math.exp(-dt * 14);
+  mouseS.lerp(mouseT, k);
+  U.uMouse.value.set(mouseS.x, mouseS.y, 0);
+  U.uDown.value += ((down ? 1 : 0) - U.uDown.value) * (1 - Math.exp(-dt * 8));
+
+  // state morph (plateau shader makes this per-particle staggered)
+  U.uState.value += (stateTarget - U.uState.value) * (1 - Math.exp(-dt * 2.4));
+
+  // energy
+  energyKick *= Math.exp(-dt * 2.2);
+  U.uEnergy.value += (Math.min(energyBase + energyKick + U.uDown.value * 0.5, 1.8) - U.uEnergy.value) * (1 - Math.exp(-dt * 6));
+
+  // inertial rotation
+  rot.y += (rotVel.x + 0.12 * U.uMotion.value) * dt * 60 * 0.016 * 3;
+  rot.x += rotVel.y * dt * 60 * 0.016 * 3 * 1.0;
+  rotVel.multiplyScalar(Math.exp(-dt * 2.2));
+  const m4 = new THREE.Matrix4().makeRotationFromEuler(rot);
+  U.uRot.value.setFromMatrix4(m4);
+
+  // the eye follows you
+  const c = U.uCenter.value, R = U.uOrbR.value;
+  const px = (mouseS.x - c.x) / (R * 3.2), py = (mouseS.y - c.y) / (R * 3.2);
+  const pl = Math.hypot(px, py), pk = pl > 1 ? 1 / pl : 1;
+  U.uPupil.value.x += (px * pk - U.uPupil.value.x) * (1 - Math.exp(-dt * 7));
+  U.uPupil.value.y += (py * pk - U.uPupil.value.y) * (1 - Math.exp(-dt * 7));
+  U.uMouseDir.value.set((mouseS.x - c.x) / (R * 2.5), (mouseS.y - c.y) / (R * 2.5), 1).normalize();
+
+  const sc = R * (1 + U.uEnergy.value * 0.05 + Math.sin(t * 1.3) * 0.008);
+  orb.scale.setScalar(sc);
+  sMat.uniforms.uPar.value.set(mouseS.x * .6, mouseS.y * .6);
+
+  // idle ripple so it never sits still
+  if (!reduce && performance.now() - lastInteract > 6500 && !busy) {
+    lastInteract = performance.now() - 3500;
+    pulse((Math.random() - .5) * VW * .6, c.y + (Math.random() - .5) * H);
+  }
+
+  // custom cursor
+  curX += (tx - curX) * (1 - Math.exp(-dt * 18)); curY += (ty - curY) * (1 - Math.exp(-dt * 18));
+  cur.style.transform = `translate(${curX}px,${curY}px)`;
+
+  renderer.render(scene, camera);
+  if (first) { first = false; document.body.classList.add('ready'); }
+  requestAnimationFrame(frame);
+}
+
+(async () => {
+  layout();
+  await fontReady();
+  buildGlyph();
+  layout();
+  U.uState.value = 1;          // begin as a sphere of dust…
+  stateTarget = -0.25;         // …that falls into "4 0 4"
+  clock.start();
+  frame();
+})();
+</script>
+</body>
+</html>
